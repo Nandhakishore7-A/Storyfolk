@@ -15,8 +15,7 @@ export function parseRoute(hash,talks,reels){
   if(page==='practice'&&id===undefined)return {page};
   const t=talks.find(item=>item.id===id);
   if(!t)return home;
-  if(page==='talk')return {page,t};
-  if(page==='practice'){
+  if(page==='talk'||page==='practice'){
     const match=reels.find(r=>r.talk===t&&String(r.i)===segment);
     return {page,t,beat:match?.i};
   }

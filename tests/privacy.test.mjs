@@ -108,7 +108,7 @@ test('static page restricts networking, framing sources and script execution',()
   assert.doesNotMatch(html,/unsafe-inline|unsafe-eval/);
   assert.match(app,/microphone 'none'; camera 'none'; geolocation 'none'/);
   assert.match(app,/rememberPitch&&write\('draft',pitch\)/);
-  for(const file of ['app.mjs','catalog.mjs','founders.mjs','browser-state.mjs']){
+  for(const file of ['app.mjs','catalog.mjs','founders.mjs','collection.mjs','browser-state.mjs']){
     assert.doesNotMatch(load(file),/\b(fetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|indexedDB|eval\s*\(|new Function\s*\()|from\s+['"]https?:/);
   }
 });

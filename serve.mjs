@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 const types={html:'text/html',css:'text/css',mjs:'text/javascript',jpg:'image/jpeg',svg:'image/svg+xml'};
-const allowed=new Set(['index.html','style.css','app.mjs','catalog.mjs','founders.mjs','browser-state.mjs',
+const allowed=new Set(['index.html','style.css','app.mjs','catalog.mjs','founders.mjs','collection.mjs','browser-state.mjs',
   'assets/mark.svg','assets/hero.jpg','assets/founders.jpg','assets/more.jpg','assets/panels.jpg']);
 createServer(async(req,res)=>{
   if(req.method!=='GET'&&req.method!=='HEAD')return res.writeHead(405,{Allow:'GET, HEAD'}).end();

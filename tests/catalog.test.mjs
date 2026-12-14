@@ -43,11 +43,11 @@ test('time and speaking pace',()=>{
   assert.equal(estimate('Two\n words').words,2);
 });
 
-test('24 unique sources, with three founder lessons each for the requested four',()=>{
-  assert.equal(talks.length,24);
-  assert.equal(new Set(talks.map(t=>media(t).source)).size,24);
+test('72 unique sources, including at least three talks for each featured speaker',()=>{
+  assert.equal(talks.length,72);
+  assert.equal(new Set(talks.map(t=>media(t).source)).size,talks.length);
   for(const name of speakers){
-    assert.equal(search(name).length,3);
+    assert.ok(search(name).length>=3);
     assert.equal(reels.filter(r=>r.talk.speaker===name).length,9);
   }
 });
@@ -57,7 +57,7 @@ test('36 distinct short windows use the original four speakers and link to full 
   assert.equal(new Set(reels.map(r=>r.talk.youtube+'#'+r.start)).size,36);
   for(const r of reels){
     assert.ok(speakers.includes(r.talk.speaker));
-    assert.ok(r.end-r.start>=30 && r.end-r.start<60);
+    assert.ok(r.end-r.start>=30 && r.end-r.start<=55);
     assert.ok(r.title && r.insight && r.exercise);
     const video=new URL(playerURL(r.talk,r.start,r.end));
     assert.equal(video.hostname,'www.youtube-nocookie.com');
@@ -67,4 +67,31 @@ test('36 distinct short windows use the original four speakers and link to full 
     assert.equal(new URL(playerURL(r.talk)).searchParams.get('end'),null);
     assert.ok(talks.includes(r.talk));
   }
+});
+
+test('new lessons have a verified publisher entry and three timestamped exercises',async()=>{
+  const {collection}=await import('../collection.mjs');
+  assert.equal(collection.length,48);
+  for(const t of collection){
+    assert.ok(t.author && t.sourceTitle && t.reviewed && t.rights==='embed');
+    assert.ok(talks.some(lesson=>lesson.youtube===t.youtube));
+    assert.equal(new URL(playerURL(t)).pathname,'/embed/'+t.youtube);
+    assert.ok(t.beats.every(([,title,why,how])=>title&&why.length>25&&how.length>16));
+  }
+  for(const query of ['Razorpay','Zepto','Meesho','airbnb','fundraising','Jeff Bezos'])
+    assert.ok(search(query).length,query);
+});
+
+test('each viewing window can continue in its own full player without an end bound',async()=>{
+  const {parseRoute}=await import('../browser-state.mjs');
+  for(const r of reels){
+    const route=parseRoute('#talk/'+r.talk.id+'/'+r.i,talks,reels);
+    assert.equal(route.t,r.talk);
+    assert.equal(route.beat,r.i);
+    const full=new URL(playerURL(route.t,r.end,null,true));
+    assert.equal(full.searchParams.get('end'),null);
+    assert.equal(Number(full.searchParams.get('start')),r.end);
+    assert.equal(full.pathname,'/embed/'+r.talk.youtube);
+  }
+  assert.equal(parseRoute('#talk/stanford/unknown',talks,reels).beat,undefined);
 });

@@ -1,5 +1,5 @@
-import {talks,licenses,media,search,clock,estimate,speakers,reels,playerURL} from './catalog.mjs?v=3';
-import {createPreferences,parseRoute,maxPins,draftLimit} from './browser-state.mjs';
+import {talks,licenses,media,search,clock,estimate,speakers,reels,playerURL} from './catalog.mjs?v=6';
+import {createPreferences,parseRoute,maxPins,draftLimit} from './browser-state.mjs?v=6';
 const $=s=>document.querySelector(s);
 const root=$('main');
 // System fonts remain usable if the optional font service is slow or blocked.
@@ -14,6 +14,10 @@ root.addEventListener('error',e=>{
   }
 },true);
 const icons={
+  up:'M12 20V4M5 11L12 4L19 11',
+  down:'M12 4V20M5 13L12 20L19 13',
+  replay:'M3 10L3 4M3 10H9M3 10A9 9 0 1 1 4 16',
+  film:'M3 4H21V20H3Z M3 9H21M3 15H21 M8 4V9 M16 4V9 M8 15V20 M16 15V20',
   reels:'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM3 8H21M7 3L10 8M14 3L17 8M10 11L16 14.5L10 18Z',
   bookmark:'M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z',
   mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
@@ -49,7 +53,8 @@ const saved=new Set(read('saved',[]));
 function count(){$('#count').textContent=saved.size?' '+saved.size:''}
 count();
 const saveBtn=t=>`<button class="save" data-save="${t.id}" aria-label="Save ${t.speaker} talk · ${t.title}" title="Save this full talk" aria-pressed="${saved.has(t.id)}">${icon('bookmark')}</button>`;
-const art=(t,defer=false)=>t.art==null?`<div class="art original"><img src="https://i.ytimg.com/vi/${t.youtube}/hqdefault.jpg" loading="lazy" alt="${escape(t.speaker)}"></div>`:`<div class="art a${t.art}${defer&&covers&&t.art<6?' deferred':''}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
+const colors=new Map(talks.map((t,i)=>[t.id,'tone-'+i+' motif-'+i%6]));
+const art=(t,defer=false)=>t.art==null?`<div class="art original"><img src="https://i.ytimg.com/vi/${t.youtube}/mqdefault.jpg" loading="lazy" alt="${escape(t.speaker)}"></div>`:`<div class="art a${t.art}${defer&&covers&&t.art<6?' deferred':''}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
 // Load the large, below-the-fold illustration sheets only near the viewport.
 const covers=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries)if(isIntersecting){
@@ -58,7 +63,7 @@ const covers=typeof IntersectionObserver==='function'?new IntersectionObserver(e
   }
 },{rootMargin:'400px'}):null;
 function card(t){
-  return `<article class="card"><a href="#talk/${t.id}">
+  return `<article class="card ${colors.get(t.id)}"><a href="#talk/${t.id}">
    <div class="cover">${art(t,true)}<span class="play">${icon('play')}</span><span class="duration">${t.rights==='embed'?'YouTube':clock(t.duration)}</span></div>
    <div class="meta">${t.speaker}<i></i><span>${t.skill}</span></div><h3>${t.title}</h3>${t.rights==='embed'?`<div class="channel">${escape(t.event)}</div>`:''}
    </a>${saveBtn(t)}</article>`;
@@ -74,13 +79,13 @@ function library(only){
       <p>Watch real talks, discover what makes them work, and practice telling your own founder story.</p>
       <form role="search">${icon('search')}<input type="search" aria-label="Search speakers, topics or techniques" placeholder="Search speakers or topics…" maxlength="100">
       <button class="go" aria-label="Search">${icon('arrow')}</button></form>
-      <a class="teaser" href="#reels">${icon('reels')} Watch ${reels.length} founder reels <span>· Under a minute</span> ${icon('arrow')}</a>
+      <a class="teaser" href="#reels">${icon('reels')} Watch ${reels.length} reels <span>· Under a minute</span> ${icon('arrow')}</a>
      </div>
      <img alt="" class="heroart" src="assets/hero.jpg" width="1536" height="1024" fetchpriority="high">
     </section>`}
     <section id="collection" aria-label="Talk library">
     <div class="tools">
-     <h2>${only?'Your picks':'Explore talks <sup>'+talks.length+'</sup>'}</h2>
+     <h2>${only?'Your picks':'Full videos <sup>'+talks.length+'</sup>'}</h2>
      <div class="filters">${['','Hooks','Emotion','Trust','Clarity','Persuasion','Connection'].map(f=>`<button data-filter="${f}" aria-pressed="${skill===f}">${f||'All talks'}</button>`).join('')}</div>
      <div class="view"><button aria-label="Grid view" aria-pressed="${!list}" data-mode="grid">${icon('grid')}</button><button aria-label="List view" aria-pressed="${list}" data-mode="list">${icon('list')}</button></div>
     </div>
@@ -117,15 +122,19 @@ function credit(t){
  return `<div class="credit"><a target="_blank" rel="noopener noreferrer" href="${media(t).source}">${escape(decodeURIComponent(t.file).replaceAll('_',' ').replace('.webm',''))} ↗</a>
  <div>${t.author} · <a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a> · Unmodified via Wikimedia Commons</div></div>`;
 }
-const back=()=>`<a class="back" href="#${savedPage?'saved':'explore'}">${icon('back')} ${savedPage?'Saved talks':'Explore talks'}</a>`;
+const back=()=>`<a class="back" href="#${savedPage?'saved':'explore'}">${icon('back')} ${savedPage?'Saved talks':'Full videos'}</a>`;
 let leave=()=>{};
 // Keep the publisher’s controls and the complete recording available.
-function embed(t,start=0,end=null,play=false){
+function playerFrame(t,start=0,end=null,play=false){
  const frame=document.createElement('iframe');
  frame.title=t.speaker+' • '+t.event;
  frame.referrerPolicy='strict-origin-when-cross-origin';
  frame.allow="autoplay; encrypted-media; picture-in-picture; fullscreen; microphone 'none'; camera 'none'; geolocation 'none'";
  frame.src=playerURL(t,start,end,play);
+ return frame;
+}
+function embed(t,start=0,end=null,play=false){
+ const frame=playerFrame(t,start,end,play);
  $('#player').classList.add('youtube');
  $('#player').replaceChildren(frame);
  $('#external').href=media(t).source+(start?'&t='+start+'s':'');
@@ -133,13 +142,13 @@ function embed(t,start=0,end=null,play=false){
 const external=t=>`<a class="external" id="external" href="${media(t).source}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>`;
 const forTalk=t=>reels.filter(r=>r.talk.id===t.id);
 const reelURL=r=>'#reels/'+r.id;
-function videoLesson(t){
+function videoLesson(t,from){
  const buttons=[...root.querySelectorAll('[data-beat]')];
  const selected=forTalk(t);
  const key='pins-'+t.id;
  const pins=new Set(read(key,[]));
  let current=null;
- $('#error').innerHTML=`<div class="underVideo">${external(t)}${selected.length?`<a href="${reelURL(selected[0])}">${icon('reels')} Short version</a>`:''}</div>`;
+ $('#error').innerHTML=`<div class="underVideo">${external(t)}${from?'<button id="restart">Start from beginning</button>':selected.length?`<a href="${reelURL(selected[0])}">${icon('reels')} View reels</a>`:''}</div>`;
  function draw(){
    $('#pins').innerHTML=t.beats.map(([s],i)=>pins.has(s)?`<span><button data-jump="${i}">${icon('play')}${clock(s)}</button><button data-unpin="${s}" aria-label="Remove pin at ${clock(s)}">${icon('x')}</button></span>`:'').join('');
    const pinned=current!==null&&pins.has(t.beats[current][0]);
@@ -167,74 +176,144 @@ function videoLesson(t){
    if(b.dataset.jump!==undefined)select(+b.dataset.jump);
    else{pins.delete(+b.dataset.unpin);write(key,[...pins]);draw()}
  };
- embed(t);current=0;draw();
+ if(from){
+   current=from.i;
+   buttons.forEach((b,j)=>{b.setAttribute('aria-expanded',j===current);b.nextElementSibling.hidden=j!==current});
+   const restart=$('#restart');
+   const notice=document.createElement('p');
+   notice.className='sub';
+   notice.textContent='Full video from '+clock(from.end)+' · Picking up after the reel';
+   $('#error').prepend(notice);
+   const reset=()=>{notice.remove();restart.remove()};
+   restart.onclick=()=>{reset();current=0;embed(t,0,null,true);draw();
+     buttons.forEach((b,j)=>{b.setAttribute('aria-expanded',!j);b.nextElementSibling.hidden=!!j});
+     history.replaceState(null,'','#talk/'+t.id)};
+   for(const b of buttons)b.addEventListener('click',()=>notice.remove(),{once:true});
+   embed(t,from.end,null,true);
+ }else{embed(t);current=0}
+ draw();
 }
-let reelSpeaker='';
+let reelSpeaker='',autoReels=false;
 function showReels(id){
  const chosen=reels.find(r=>r.id===id);
  if(!chosen||chosen.talk.speaker!==reelSpeaker)reelSpeaker='';
  const queue=reels.filter(r=>!reelSpeaker||r.talk.speaker===reelSpeaker);
- const r=chosen||queue[0], t=r.talk;
- const index=queue.indexOf(r);
- const offset=step=>queue[(index+step+queue.length)%queue.length];
- const change=step=>location.hash=reelURL(offset(step));
- root.innerHTML=`
-  <div class="reelbar">
-    <h1>Reels<em>.</em></h1>
-    <div class="filters" aria-label="Filter by speaker">
-    ${['',...speakers].map(name=>`<button data-speaker="${name}" aria-pressed="${name===reelSpeaker}">${name||'All speakers'}</button>`).join('')}
-    </div>
-  </div>
-  <div class="reel-layout">
-   <section class="screen">
-    <div id="player" class="cover"></div>
-    <div class="underVideo">
-     <span>${t.speaker} · ${r.end-r.start}s</span>
-     ${external(t)}
-    </div>
-    <div class="transport">
-     <button class="round" id="prev" aria-label="Previous reel">${icon('back')}</button>
-     <div><b>${index+1} / ${queue.length}</b><button id="replay">Replay</button></div>
-     <button class="round" id="next" aria-label="Next reel">${icon('arrow')}</button>
-    </div>
-   </section>
-   <section class="cardNotes">
-     <div class="label">${icon('star')} ${t.skill} · ${t.technique}</div>
-     <h2>${r.title}</h2><p>${r.insight}</p>
-     <div class="hint"><b>Try it in your pitch</b><p>${r.exercise}</p></div>
-     <div class="actions"><a class="pill black" href="#talk/${t.id}">Full talk ${icon('arrow')}</a>
-       <a class="pill outline" href="#practice/${t.id}/${r.i}">Practice this</a>
-       ${saveBtn(t)}
+ const initial=Math.max(0,queue.indexOf(chosen));
+ const number=i=>String(i+1).padStart(2,'0');
+ const filter=(name,i)=>`<button data-speaker="${name}" aria-pressed="${name===reelSpeaker}">
+    ${name?`<span class="portrait a${i+5}" aria-hidden="true"></span>`:icon('reels')}${name||'All speakers'}</button>`;
+ const slide=(r,i)=>{
+   const t=r.talk;
+   return `<article class="reel tone-${reels.indexOf(r)} motif-${reels.indexOf(r)%6}" aria-label="${i+1} of ${queue.length} · ${t.speaker}">
+    <div class="post">
+     <div class="reel-heading">
+      <div class="byline"><span class="portrait a${6+speakers.indexOf(t.speaker)}" aria-hidden="true"></span>
+       <b>${t.speaker}</b><span class="reel-length">${icon('clock')} ${r.end-r.start}s</span></div>
+      <h2>${r.title}</h2>
      </div>
-     <p class="sub">From ${escape(t.event)} · ${escape(t.author)}<br>Suggested window ${clock(r.start)}–${clock(r.end)} · Original YouTube player</p>
-   </section>
-  </div>
-  <section class="more"><h2>Up next</h2>
-   <div class="queue">${Array.from({length:queue.length-1},(_,j)=>offset(j+1)).map(q=>`
-    <a href="${reelURL(q)}"><div class="cover">${art(q.talk)}</div>
-    <div><span class="sub">${q.talk.speaker} · ${q.end-q.start}s</span><h3>${q.title}</h3></div>${icon('play')}</a>`).join('')}</div>
-  </section>`;
- embed(t,r.start,r.end);
- $('#next').onclick=()=>change(1);
- $('#prev').onclick=()=>change(-1);
- $('#replay').onclick=()=>embed(t,r.start,r.end,true);
- root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>{
-   reelSpeaker=b.dataset.speaker;
-   const first=reels.find(q=>!reelSpeaker||q.talk.speaker===reelSpeaker);
-   if(location.hash===reelURL(first)){leave();showReels(first.id)}
-   else location.hash=reelURL(first);
- });
- function keys(e){
-   if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
-   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();change(e.key==='ArrowRight'?1:-1)}
+     <div class="reel-player"></div>
+     <div class="reel-body">
+      <div class="watchrow">
+        <a class="pill black watch" href="#talk/${t.id}/${r.i}">${icon('play')} Watch full video ${icon('arrow')}</a>
+        <button class="again" aria-label="Replay reel" title="Replay reel">${icon('replay')}</button>
+        ${saveBtn(t)}
+      </div>
+      <div class="takeaway"><b>${t.skill} · ${t.technique}</b><p>${r.insight}</p></div>
+      <div class="reel-footer"><a href="${media(t).source}&t=${r.start}s" rel="noopener noreferrer" target="_blank">YouTube · ${escape(t.author)} ↗</a>
+       <a class="practice-link" href="#practice/${t.id}/${r.i}">Practice this ${icon('arrow')}</a>
+       <span class="time-range">${clock(r.start)} – ${clock(r.end)}</span></div>
+     </div>
+    </div>
+   </article>`;
+ };
+ root.innerHTML=`<div class="reel-stage">
+  <aside class="reel-index">
+    <h1>Reels<em>.</em></h1><p class="sub">${queue.length} clips · Under 60 seconds</p>
+    <div class="speakers" role="group" aria-label="Filter by speaker">${['',...speakers].map(filter).join('')}</div>
+    <label class="auto"><input type="checkbox" id="autoplay" ${autoReels?'checked':''}>Play on scroll</label>
+    <a class="allvideos" href="#explore">${icon('film')}Full videos ${icon('arrow')}</a>
+  </aside>
+  <section class="feed" aria-label="Founder reels">${queue.map(slide).join('')}</section>
+  <aside class="reel-coach">
+   <div class="position"><button id="prev" aria-label="Previous reel">${icon('up')}</button>
+    <span id="where" role="status"></span>
+    <button id="next" aria-label="Next reel">${icon('down')}</button></div>
+   <div class="cue"><div class="label">${icon('star')} Try it in your pitch</div><p id="exercise"></p>
+      <a id="tryReel" class="pill black">Practice this ${icon('arrow')}</a></div>
+   <div class="swipeHint">${icon('down')} Scroll for the next reel</div>
+  </aside></div>`;
+ const articles=Array.from(root.querySelectorAll('.reel'));
+ const prev=$('#prev'),next=$('#next'),where=$('#where');
+ const indexPanel=$('.reel-index');
+ let current=-1,scheduled=0,active=true;
+ const dock=()=>$('header').offsetHeight+(matchMedia('(max-width: 900px)').matches?indexPanel.offsetHeight:0);
+ function activate(i,play=false,force=false){
+   if(!active||i<0||i>=queue.length||(!force&&current===i))return;
+   if(current>=0&&current!==i)articles[current].querySelector('.reel-player').replaceChildren();
+   current=i;
+   const r=queue[i],box=articles[i].querySelector('.reel-player');
+   box.replaceChildren(playerFrame(r.talk,r.start,r.end,play&&!document.hidden));
+   where.textContent=number(i)+' / '+queue.length;
+   prev.disabled=i===0;next.disabled=i===queue.length-1;
+   $('#exercise').textContent=r.exercise;
+   $('#tryReel').href='#practice/'+r.talk.id+'/'+r.i;
+   $('.reel-coach').className='reel-coach tone-'+reels.indexOf(r);
+   if(location.hash!==reelURL(r))history.replaceState(null,'',reelURL(r));
  }
+ function jump(i,instant=false){
+   if(i<0||i>=queue.length)return;
+   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   articles[i].scrollIntoView({block:'start',behavior:instant||reduce?'instant':'smooth'});
+ }
+ function onScroll(){
+   if(scheduled||!active)return;
+   scheduled=requestAnimationFrame(()=>{
+     scheduled=0;
+     if(!active)return;
+     const middle=(dock()+window.innerHeight)/2;
+     const index=articles.findIndex(el=>el.getBoundingClientRect().bottom>middle);
+     if(index!==-1)activate(index,autoReels);
+   });
+ }
+ function keys(e){
+   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   const direction={ArrowDown:1,ArrowRight:1,PageDown:1,ArrowUp:-1,ArrowLeft:-1,PageUp:-1}[e.key];
+   if(direction){e.preventDefault();jump(current+direction)}
+ }
+ prev.onclick=()=>jump(current-1);
+ next.onclick=()=>jump(current+1);
+ articles.forEach((article,i)=>{
+   article.querySelector('.again').onclick=()=>{jump(i,true);activate(i,true,true)};
+ });
+ $('#autoplay').onchange=e=>{
+   autoReels=e.target.checked;
+   if(autoReels){activate(current,true,true);say('Play on scroll is on. If paused, tap the player.')}
+ };
+ root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>{
+   const x=indexPanel.querySelector('.speakers').scrollLeft;
+   reelSpeaker=b.dataset.speaker;
+   const first=reels.find(r=>!reelSpeaker||r.talk.speaker===reelSpeaker);
+   leave();showReels(first.id);
+   $('.speakers').scrollLeft=x;
+ });
+ leave=()=>{
+   active=false;
+   cancelAnimationFrame(scheduled);
+   window.removeEventListener('scroll',onScroll);
+   window.removeEventListener('resize',onScroll);
+   document.removeEventListener('keydown',keys);
+   root.querySelector('.reel-player iframe')?.remove();
+ };
+ activate(initial,autoReels);
+ jump(initial,true);
  document.addEventListener('keydown',keys);
- leave=()=>document.removeEventListener('keydown',keys);
+ window.addEventListener('scroll',onScroll,{passive:true});
+ window.addEventListener('resize',onScroll);
 }
-
-function lesson(t){
+function lesson(t,beat){
+ const from=forTalk(t).find(r=>r.i===beat);
  const urls=media(t);
- root.innerHTML=`${back()}<div class="lesson">
+ root.innerHTML=`${from?`<a class="back" href="${reelURL(from)}">${icon('back')} Back to reel</a>`:back()}<div class="lesson ${colors.get(t.id)}">
  <section>
  <div id="player" class="cover">${art(t)}<button id="play" class="play" aria-label="Play talk">${icon('play')}</button></div>
  <div id="error" role="status"></div>
@@ -247,7 +326,7 @@ function lesson(t){
  <h2>What to listen for</h2><p class="sub">Jump to a suggested starting point. Times are approximate.</p>
  ${t.beats.map(([time,name,why,how],i)=>`<div class="beat"><button data-beat="${i}" aria-expanded="${!i}"><span>${icon('play')} ${clock(time)}</span>${name}</button><div ${i?'hidden':''}><p>${why}</p><p><b>Try it.</b> ${how}</p></div></div>`).join('')}
  <div class="example"><div class="label">Example founder pitch</div><blockquote>“${t.example}”</blockquote><a class="pill black" href="#practice/${t.id}">Try it with your idea ${icon('arrow')}</a></div></section></div>`;
- if(t.rights==='embed'){videoLesson(t);return}
+ if(t.rights==='embed'){videoLesson(t,from);return}
  const holder=$('#player');
  let video,attempt=0,pending=0;
  const order=t.id==='trust'?[urls.smaller,urls.original]:[urls.original,urls.smaller];
@@ -314,7 +393,7 @@ function practice(t,beat){
  if(!tasks[choice])choice=0;
  root.innerHTML=`${picked?`<a class="back" href="#reels/${t.id}-${beat}">${icon('back')} Back to reel</a>`:t?`<a class="back" href="#talk/${t.id}">${icon('back')} ${t.speaker}</a>`:back()}
  <div class="intro slim"><div class="label">${icon('mic')} Practice room</div><h1>Pitch it in <em>60 seconds.</em></h1></div>
- <div class="lesson practice"><section>
+ <div class="lesson practice ${t?colors.get(t.id):''}"><section>
  <h2>Who’s listening?</h2>
  <div class="filters">${tasks.map(([task],i)=>`<button data-task="${i}">${task}</button>`).join('')}</div>
  <p id="brief"></p>
@@ -462,9 +541,9 @@ function workshop(){
 }
 function credits(){
  root.innerHTML=`${back()}<div class="intro slim"><div class="label">Storyfolk by NexFounders</div><h1>Sources &amp; <em>privacy.</em></h1></div>
- <div class="reading"><h2>Recordings</h2><p>Founder talks and Reels use the publisher’s YouTube player. Reels open a short time range in the original recording. These permissions cover playback through YouTube, not downloading or republishing footage. Other lessons stream unmodified recordings from Wikimedia Commons. Follow the source links for full credits, license terms and any additional notices. Public-domain labels refer to the United States. Check local rights before reuse.</p>
+ <div class="reading"><h2>Recordings</h2><p>Founder talks and Reels use the publisher’s YouTube player. Reels use start and end times in the original player. Ads, seeking and playback availability are controlled by YouTube. These permissions cover playback through YouTube, not downloading or republishing footage. Other lessons stream unmodified recordings from Wikimedia Commons. Follow the source links for full credits, license terms and any additional notices. Public-domain labels refer to the United States. Check local rights before reuse.</p>
  ${talks.map(credit).join('')}
- <h2>About these lessons</h2><p>Storyfolk’s listening notes are independent interpretations. Timestamps are suggested places to start exploring, not verified word-level cues. The sample pitches are fictional. Covers use editorial AI illustrations or original YouTube thumbnails. No endorsement by speakers or publishers is implied.</p>
+ <h2>About these lessons</h2><p>Storyfolk’s listening notes are independent interpretations. New lessons follow the publishers’ chapters. All timestamps are approximate listening cues. The sample pitches are fictional. Covers use editorial AI illustrations or original YouTube thumbnails. No endorsement by speakers or publishers is implied.</p>
  <h2>Your privacy</h2><p>Storyfolk has no account or server database. Bookmarks, pins and your selected audience stay in browser storage. New drafts stay in memory unless you choose to remember them. Previously saved drafts stay on this browser until cleared. Other sites under this same GitHub Pages host and anyone using this browser profile may be able to access saved text. Keep confidential details out of saved drafts. Microphone audio stays in memory and is discarded when you leave practice. Storyfolk has no analytics. GitHub Pages serves the site and Google Fonts supplies typography. Wikimedia receives requests when a Commons talk plays. YouTube receives requests for thumbnails and embedded players. See the <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://www.youtube.com/t/terms">YouTube terms</a>.</p>
  <button class="pill black" id="wipe">Clear Storyfolk data</button>
  <p><a href="https://github.com/Nandhakishore7-A/Storyfolk/issues">Report a playback or rights issue ↗</a></p></div>`;
@@ -481,7 +560,8 @@ root.addEventListener('click',e=>{
  if(d.save){
    if(saved.has(d.save)){saved.delete(d.save);say('Removed from Saved')}
    else{saved.add(d.save);say('Talk saved')}
-   write('saved',[...saved]);count();b.setAttribute('aria-pressed',saved.has(d.save));
+   write('saved',[...saved]);count();
+   root.querySelectorAll('[data-save]').forEach(other=>{if(other.dataset.save===d.save)other.setAttribute('aria-pressed',saved.has(d.save))});
    if($('#cards')&&savedPage)renderCards();
  }
  if(d.mode!==undefined||d.filter!==undefined||d.reset!==undefined){
@@ -496,12 +576,13 @@ root.addEventListener('click',e=>{
 function route(){
  leave();leave=()=>{};
  const {page,id,t,beat}=parseRoute(location.hash,talks,reels);
+ document.documentElement.classList.toggle('is-reels',page==='reels');
  document.querySelectorAll('header a').forEach(a=>{
-    if(a.hash==='#'+(page||'explore'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
+    if(a.hash==='#'+(page==='talk'?'explore':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
  });
  if(page==='reels')showReels(id);
  else if(page==='practice')practice(t,beat);
- else if(page==='talk'&&t)lesson(t);
+ else if(page==='talk'&&t)lesson(t,beat);
  else if(page==='workshop')workshop();
  else if(page==='credits')credits();
  else{
@@ -509,7 +590,8 @@ function route(){
    library(page==='saved');
  }
  document.title=(page==='talk'&&t?t.title:({reels:'Reels',workshop:'Workshop',saved:'Saved talks',credits:'Sources & privacy',practice:'Practice room'}[page]||'Storytelling for founders'))+' · Storyfolk';
- window.scrollTo(0,0);root.focus({preventScroll:true});
+ if(page!=='reels')window.scrollTo(0,0);
+ root.focus({preventScroll:true});
 }
 window.addEventListener('hashchange',route);
 window.addEventListener('pagehide',()=>leave());

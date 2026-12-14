@@ -1,3 +1,4 @@
+import {collection} from './collection.mjs?v=6';
 import {founders} from './founders.mjs';
 const commons = [
   {
@@ -242,12 +243,15 @@ const commons = [
   }
 ];
 
-export const talks = [...founders,...commons];
+// Keep the original deep links and lead with a mix of speakers and publishers.
+export const talks = [...founders.slice(0,6),...collection.slice(0,6),...founders.slice(6,12),
+  ...collection.slice(6,12),...commons.slice(0,3),...founders.slice(12),...collection.slice(12,25),
+  ...commons.slice(3),...collection.slice(25)];
 export const speakers = ['Steve Jobs','Jensen Huang','Mark Zuckerberg','Elon Musk'];
 const featured = founders.filter(t=>speakers.includes(t.speaker));
 export const reels = [0,1,2].flatMap(i=>featured.map(t=>{
   const [start,title,insight,exercise]=t.beats[i];
-  return {id:t.id+'-'+i, talk:t, i, start, end:start+t.lengths[i], title, insight, exercise};
+  return {id:t.id+'-'+i, talk:t, i, start, end:start+Math.min(55,t.lengths[i]), title, insight, exercise};
 }));
 export function playerURL(t,start=0,end=null,play=false){
   if(t.rights!=='embed'||!/^[\w-]{11}$/.test(t.youtube))throw Error('Unknown video');
@@ -278,7 +282,7 @@ export function search(query,skill,items=talks){
   const tokens=query.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
   const words=tokens.filter(w=>!['a','an','how','to','the','i','do','my','can','for','about','in','of'].includes(w));
   return items.filter(t=>{
-    const fields=[t.speaker,t.author,t.event,t.title,t.skill,t.technique,t.keywords,t.intro,t.prompt,t.beats.flat().join(' ')].join(' ').toLowerCase();
+    const fields=[t.speaker,t.author,t.event,t.sourceTitle,t.title,t.skill,t.technique,t.keywords,t.intro,t.prompt,t.beats.flat().join(' ')].join(' ').toLowerCase();
     return (!skill || t.skill===skill || t.keywords.split(' ').includes(skill.toLowerCase())) &&
       (words.length?words:tokens).every(word=>word.length<=2 ? fields.split(/[^\p{L}\p{N}]+/u).includes(word) : fields.includes(word));
   });
