@@ -1,4 +1,5 @@
-export const talks = [
+import {founders} from './founders.mjs';
+const commons = [
   {
     "id": "trust",
     "speaker": "Jimmy Wales",
@@ -241,12 +242,30 @@ export const talks = [
   }
 ];
 
+export const talks = [...founders,...commons];
+export const speakers = ['Steve Jobs','Jensen Huang','Mark Zuckerberg','Elon Musk'];
+const featured = founders.filter(t=>speakers.includes(t.speaker));
+export const reels = [0,1,2].flatMap(i=>featured.map(t=>{
+  const [start,title,insight,exercise]=t.beats[i];
+  return {id:t.id+'-'+i, talk:t, i, start, end:start+t.lengths[i], title, insight, exercise};
+}));
+export function playerURL(t,start=0,end=null,play=false){
+  if(t.rights!=='embed'||!/^[\w-]{11}$/.test(t.youtube))throw Error('Unknown video');
+  const url=new URL('https://www.youtube-nocookie.com/embed/'+t.youtube);
+  url.searchParams.set('playsinline','1');
+  if(start)url.searchParams.set('start',start);
+  if(end)url.searchParams.set('end',end);
+  if(play)url.searchParams.set('autoplay','1');
+  return url.href;
+}
 export const licenses = {
+  embed:['YouTube player terms','https://www.youtube.com/static?template=terms'],
   'by-sa':['CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'],
   by:['CC BY 3.0','https://creativecommons.org/licenses/by/3.0/'],
   us:['Public domain in the US','https://obamawhitehouse.archives.gov/copyright']
 };
 export function media(t) {
+  if(t.rights==='embed')return {source:'https://www.youtube.com/watch?v='+t.youtube};
   const base='https://upload.wikimedia.org/wikipedia/commons/';
   const path=t.hash+'/'+t.file;
   return {
@@ -259,7 +278,7 @@ export function search(query,skill,items=talks){
   const tokens=query.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
   const words=tokens.filter(w=>!['a','an','how','to','the','i','do','my','can','for','about','in','of'].includes(w));
   return items.filter(t=>{
-    const fields=[t.speaker,t.event,t.title,t.skill,t.technique,t.keywords,t.intro,t.prompt,t.beats.flat().join(' ')].join(' ').toLowerCase();
+    const fields=[t.speaker,t.author,t.event,t.title,t.skill,t.technique,t.keywords,t.intro,t.prompt,t.beats.flat().join(' ')].join(' ').toLowerCase();
     return (!skill || t.skill===skill || t.keywords.split(' ').includes(skill.toLowerCase())) &&
       (words.length?words:tokens).every(word=>word.length<=2 ? fields.split(/[^\p{L}\p{N}]+/u).includes(word) : fields.includes(word));
   });
@@ -270,3 +289,4 @@ export function estimate(text){
   const seconds=Math.ceil(words*60/130);
   return {words,seconds};
 }
+

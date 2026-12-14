@@ -1,7 +1,8 @@
-import {talks,licenses,media,search,clock,estimate} from './catalog.mjs';
+import {talks,licenses,media,search,clock,estimate,speakers,reels,playerURL} from './catalog.mjs?v=3';
 const $=s=>document.querySelector(s);
 const root=$('main');
 const icons={
+  reels:'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM3 8H21M7 3L10 8M14 3L17 8M10 11L16 14.5L10 18Z',
   bookmark:'M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z',
   mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
   search:'M17 10.5A6.8 6.8 0 1 1 3.4 10.5a6.8 6.8 0 0 1 13.6 0ZM15.5 15.5l5.5 5.5',
@@ -41,12 +42,12 @@ function write(key,value){
 const saved=new Set(read('saved',[]));
 function count(){$('#count').textContent=saved.size?' '+saved.size:''}
 count();
-const saveBtn=t=>`<button class="save" data-save="${t.id}" aria-label="Save ${t.speaker}" aria-pressed="${saved.has(t.id)}">${icon('bookmark')}</button>`;
-const art=t=>`<div class="art a${t.art}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
+const saveBtn=t=>`<button class="save" data-save="${t.id}" aria-label="Save ${t.speaker} talk · ${t.title}" title="Save this full talk" aria-pressed="${saved.has(t.id)}">${icon('bookmark')}</button>`;
+const art=t=>t.art==null?`<div class="art original"><img src="https://i.ytimg.com/vi/${t.youtube}/hqdefault.jpg" loading="lazy" alt="${escape(t.speaker)}"></div>`:`<div class="art a${t.art}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
 function card(t){
   return `<article class="card"><a href="#talk/${t.id}">
-   <div class="cover">${art(t)}<span class="play">${icon('play')}</span><span class="duration">${clock(t.duration)}</span></div>
-   <div class="meta">${t.speaker}<i></i><span>${t.skill}</span></div><h3>${t.title}</h3>
+   <div class="cover">${art(t)}<span class="play">${icon('play')}</span><span class="duration">${t.rights==='embed'?'YouTube':clock(t.duration)}</span></div>
+   <div class="meta">${t.speaker}<i></i><span>${t.skill}</span></div><h3>${t.title}</h3>${t.rights==='embed'?`<div class="channel">${escape(t.event)}</div>`:''}
    </a>${saveBtn(t)}</article>`;
 }
 let query='',skill='',list=false,savedPage=false;
@@ -60,12 +61,13 @@ function library(only){
       <p>Watch real talks, discover what makes them work, and practice telling your own founder story.</p>
       <form role="search">${icon('search')}<input type="search" value="${escape(query)}" aria-label="Search speakers, topics or techniques" placeholder="Search speakers or topics…" maxlength="100">
       <button class="go" aria-label="Search">${icon('arrow')}</button></form>
+      <a class="teaser" href="#reels">${icon('reels')} Watch ${reels.length} founder reels <span>· Under a minute</span> ${icon('arrow')}</a>
      </div>
      <img alt="" class="heroart" src="assets/hero.jpg" width="1536" height="1024" fetchpriority="high">
     </section>`}
     <section id="collection" aria-label="Talk library">
     <div class="tools">
-     <h2>${only?'Your picks':'Explore talks'}</h2>
+     <h2>${only?'Your picks':'Explore talks <sup>'+talks.length+'</sup>'}</h2>
      <div class="filters">${['','Hooks','Emotion','Trust','Clarity','Persuasion','Connection'].map(f=>`<button data-filter="${f}" aria-pressed="${skill===f}">${f||'All talks'}</button>`).join('')}</div>
      <div class="view"><button aria-label="Grid view" aria-pressed="${!list}" data-mode="grid">${icon('grid')}</button><button aria-label="List view" aria-pressed="${list}" data-mode="list">${icon('list')}</button></div>
     </div>
@@ -87,18 +89,133 @@ function renderCards(){
 }
 function credit(t){
  const [label,url]=licenses[t.rights];
+ if(t.rights==='embed')return `<div class="credit"><a href="${media(t).source}" target="_blank" rel="noopener">${escape(t.sourceTitle)} ↗</a><div>${escape(t.author)} · <a href="${url}" target="_blank" rel="noopener">${label}</a></div></div>`;
  return `<div class="credit"><a target="_blank" rel="noopener" href="${media(t).source}">${escape(decodeURIComponent(t.file).replaceAll('_',' ').replace('.webm',''))} ↗</a>
  <div>${t.author} · <a href="${url}" target="_blank" rel="noopener">${label}</a> · Unmodified via Wikimedia Commons</div></div>`;
 }
 const back=()=>`<a class="back" href="#${savedPage?'saved':'explore'}">${icon('back')} ${savedPage?'Saved talks':'Explore talks'}</a>`;
 let leave=()=>{};
+// Keep the publisher’s controls and the complete recording available.
+function embed(t,start=0,end=null,play=false){
+ const frame=document.createElement('iframe');
+ frame.title=t.speaker+' • '+t.event;
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ frame.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share';
+ frame.allowFullscreen=true;
+ frame.src=playerURL(t,start,end,play);
+ $('#player').classList.add('youtube');
+ $('#player').replaceChildren(frame);
+ $('#external').href=media(t).source+(start?'&t='+start+'s':'');
+}
+const external=t=>`<a class="external" id="external" href="${media(t).source}" target="_blank" rel="noopener">Watch on YouTube ↗</a>`;
+const forTalk=t=>reels.filter(r=>r.talk.id===t.id);
+const reelURL=r=>'#reels/'+r.id;
+function videoLesson(t){
+ const buttons=[...root.querySelectorAll('[data-beat]')];
+ const selected=forTalk(t);
+ const key='pins-'+t.id;
+ const pins=new Set(read(key,[]));
+ let current=null;
+ $('#error').innerHTML=`<div class="underVideo">${external(t)}${selected.length?`<a href="${reelURL(selected[0])}">${icon('reels')} Short version</a>`:''}</div>`;
+ function draw(){
+   $('#pins').innerHTML=t.beats.map(([s],i)=>pins.has(s)?`<span><button data-jump="${i}">${icon('play')}${clock(s)}</button><button data-unpin="${s}" aria-label="Remove pin at ${clock(s)}">${icon('x')}</button></span>`:'').join('');
+   const pinned=current!==null&&pins.has(t.beats[current][0]);
+   $('#pin').innerHTML=icon('pin')+(pinned?'Unpin lesson':'Pin lesson');
+   $('#pin').setAttribute('aria-pressed',pinned);
+   $('#pin').title='Pin this lesson timestamp';
+   $('#pin').disabled=current===null;
+ }
+ function select(i,play=true){
+   current=i;
+   embed(t,t.beats[i][0],null,play);
+   buttons.forEach((b,j)=>{b.setAttribute('aria-expanded',j===i);b.nextElementSibling.hidden=j!==i});
+   draw();
+   if(play&&innerWidth<850)$('#player').scrollIntoView({block:'start'});
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>select(i));
+ $('#pin').onclick=()=>{
+   const s=t.beats[current][0];
+   if(pins.has(s))pins.delete(s);
+   else{pins.add(s);if(!saved.has(t.id))$('.save').click()}
+   write(key,[...pins]);draw();
+ };
+ $('#pins').onclick=e=>{
+   const b=e.target.closest('button');if(!b)return;
+   if(b.dataset.jump!==undefined)select(+b.dataset.jump);
+   else{pins.delete(+b.dataset.unpin);write(key,[...pins]);draw()}
+ };
+ embed(t);current=0;draw();
+}
+let reelSpeaker='';
+function showReels(id){
+ const chosen=reels.find(r=>r.id===id);
+ if(!chosen||chosen.talk.speaker!==reelSpeaker)reelSpeaker='';
+ const queue=reels.filter(r=>!reelSpeaker||r.talk.speaker===reelSpeaker);
+ const r=chosen||queue[0], t=r.talk;
+ const index=queue.indexOf(r);
+ const offset=step=>queue[(index+step+queue.length)%queue.length];
+ const change=step=>location.hash=reelURL(offset(step));
+ root.innerHTML=`
+  <div class="reelbar">
+    <h1>Reels<em>.</em></h1>
+    <div class="filters" aria-label="Filter by speaker">
+    ${['',...speakers].map(name=>`<button data-speaker="${name}" aria-pressed="${name===reelSpeaker}">${name||'All speakers'}</button>`).join('')}
+    </div>
+  </div>
+  <div class="reel-layout">
+   <section class="screen">
+    <div id="player" class="cover"></div>
+    <div class="underVideo">
+     <span>${t.speaker} · ${r.end-r.start}s</span>
+     ${external(t)}
+    </div>
+    <div class="transport">
+     <button class="round" id="prev" aria-label="Previous reel">${icon('back')}</button>
+     <div><b>${index+1} / ${queue.length}</b><button id="replay">Replay</button></div>
+     <button class="round" id="next" aria-label="Next reel">${icon('arrow')}</button>
+    </div>
+   </section>
+   <section class="cardNotes">
+     <div class="label">${icon('star')} ${t.skill} · ${t.technique}</div>
+     <h2>${r.title}</h2><p>${r.insight}</p>
+     <div class="hint"><b>Try it in your pitch</b><p>${r.exercise}</p></div>
+     <div class="actions"><a class="pill black" href="#talk/${t.id}">Full talk ${icon('arrow')}</a>
+       <a class="pill outline" href="#practice/${t.id}/${r.i}">Practice this</a>
+       ${saveBtn(t)}
+     </div>
+     <p class="sub">From ${escape(t.event)} · ${escape(t.author)}<br>Suggested window ${clock(r.start)}–${clock(r.end)} · Original YouTube player</p>
+   </section>
+  </div>
+  <section class="more"><h2>Up next</h2>
+   <div class="queue">${Array.from({length:queue.length-1},(_,j)=>offset(j+1)).map(q=>`
+    <a href="${reelURL(q)}"><div class="cover">${art(q.talk)}</div>
+    <div><span class="sub">${q.talk.speaker} · ${q.end-q.start}s</span><h3>${q.title}</h3></div>${icon('play')}</a>`).join('')}</div>
+  </section>`;
+ embed(t,r.start,r.end);
+ $('#next').onclick=()=>change(1);
+ $('#prev').onclick=()=>change(-1);
+ $('#replay').onclick=()=>embed(t,r.start,r.end,true);
+ root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>{
+   reelSpeaker=b.dataset.speaker;
+   const first=reels.find(q=>!reelSpeaker||q.talk.speaker===reelSpeaker);
+   if(location.hash===reelURL(first))showReels(first.id);
+   else location.hash=reelURL(first);
+ });
+ function keys(e){
+   if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();change(e.key==='ArrowRight'?1:-1)}
+ }
+ document.addEventListener('keydown',keys);
+ leave=()=>document.removeEventListener('keydown',keys);
+}
+
 function lesson(t){
  const urls=media(t);
  root.innerHTML=`${back()}<div class="lesson">
  <section>
  <div id="player" class="cover">${art(t)}<button id="play" class="play" aria-label="Play talk">${icon('play')}</button></div>
  <div id="error" role="status"></div>
- <div class="row"><div class="meta">${t.speaker}<i></i>${clock(t.duration)}</div><div class="actions"><button id="pin" title="Pin current moment" disabled>${icon('pin')} Pin moment</button>${saveBtn(t)}</div></div>
+ <div class="row"><div class="meta">${t.speaker}<i></i>${t.rights==='embed'?escape(t.author):clock(t.duration)}</div><div class="actions"><button id="pin" title="Pin current moment" disabled>${icon('pin')} Pin moment</button>${saveBtn(t)}</div></div>
  <div id="pins"></div>
  <h1>${t.title}</h1><p>${t.intro}</p>
  <div class="sub">${t.event} · ${t.skill} / ${t.technique}</div>${credit(t)}
@@ -107,6 +224,7 @@ function lesson(t){
  <h2>What to listen for</h2><p class="sub">Jump to a suggested starting point. Times are approximate.</p>
  ${t.beats.map(([time,name,why,how],i)=>`<div class="beat"><button data-beat="${i}" aria-expanded="${!i}"><span>${icon('play')} ${clock(time)}</span>${name}</button><div ${i?'hidden':''}><p>${why}</p><p><b>Try it.</b> ${how}</p></div></div>`).join('')}
  <div class="example"><div class="label">Example founder pitch</div><blockquote>“${t.example}”</blockquote><a class="pill black" href="#practice/${t.id}">Try it with your idea ${icon('arrow')}</a></div></section></div>`;
+ if(t.rights==='embed'){videoLesson(t);return}
  const holder=$('#player');
  let video,attempt=0,pending=0;
  const order=t.id==='trust'?[urls.smaller,urls.original]:[urls.original,urls.smaller];
@@ -164,16 +282,17 @@ const tasks=[
  ['Investor pitch','Name the customer, the cost of the problem and the evidence you have. Explain what funding would let you test.','Three shops tried our repair tracker. Two asked to keep it. With funding for a second neighbourhood, we can test if shops renew at full price.'],
  ['Find a co-founder','Share the moment that made you start. Describe what you’ve tried, then ask for a specific skill.','Our robotics club lost a week to one loose wire. I built a wiring checklist. Will you help me turn it into a visual guide at Saturday’s build session?']
 ];
-function practice(t){
+function practice(t,beat){
+ const picked=t?.beats?.[Number(beat)];
  let choice=Number(read('choice',0));
  if(!tasks[choice])choice=0;
- root.innerHTML=`${t?`<a class="back" href="#talk/${t.id}">${icon('back')} ${t.speaker}</a>`:back()}
+ root.innerHTML=`${picked?`<a class="back" href="#reels/${t.id}-${beat}">${icon('back')} Back to reel</a>`:t?`<a class="back" href="#talk/${t.id}">${icon('back')} ${t.speaker}</a>`:back()}
  <div class="intro slim"><div class="label">${icon('mic')} Practice room</div><h1>Pitch it in <em>60 seconds.</em></h1></div>
  <div class="lesson practice"><section>
  <h2>Who’s listening?</h2>
  <div class="filters">${tasks.map(([task],i)=>`<button data-task="${i}">${task}</button>`).join('')}</div>
  <p id="brief"></p>
- ${t?`<p class="hint"><b>From ${t.speaker}’s lesson</b><br>${t.prompt}</p>`:''}
+ ${t?`<p class="hint"><b>From ${t.speaker}’s lesson</b><br>${picked?picked[3]:t.prompt}</p>`:''}
  <details><summary>See an example</summary><blockquote id="sample"></blockquote></details>
  <label for="draft">Your pitch</label>
  <textarea id="draft" rows="7" maxlength="3500" placeholder="Start with one person and a moment you remember…"></textarea>
@@ -277,10 +396,10 @@ function workshop(){
 }
 function credits(){
  root.innerHTML=`${back()}<div class="intro slim"><div class="label">Storyfolk by NexFounders</div><h1>Sources &amp; <em>privacy.</em></h1></div>
- <div class="reading"><h2>Recordings</h2><p>Each player streams an unmodified recording from Wikimedia Commons. Follow the source links for full credits, license terms and any additional notices. Public-domain labels refer to the United States. Check local rights before reuse.</p>
+ <div class="reading"><h2>Recordings</h2><p>Founder talks and Reels use the publisher’s YouTube player. Reels open a short time range in the original recording. These permissions cover playback through YouTube, not downloading or republishing footage. Other lessons stream unmodified recordings from Wikimedia Commons. Follow the source links for full credits, license terms and any additional notices. Public-domain labels refer to the United States. Check local rights before reuse.</p>
  ${talks.map(credit).join('')}
- <h2>About these lessons</h2><p>Storyfolk’s listening notes are independent interpretations. Timestamps are suggested places to start exploring, not verified word-level cues. The sample pitches are fictional. The cover pictures are AI-generated editorial illustrations. No endorsement by speakers or publishers is implied.</p>
- <h2>Your privacy</h2><p>Drafts, bookmarks, pins and your selected audience stay in this browser. Anyone using the same browser profile may see them. Microphone audio stays in memory and is discarded when you leave practice. There are no analytics or accounts. GitHub Pages serves this site, Google Fonts supplies typography and Wikimedia receives media requests when you play a talk.</p>
+ <h2>About these lessons</h2><p>Storyfolk’s listening notes are independent interpretations. Timestamps are suggested places to start exploring, not verified word-level cues. The sample pitches are fictional. Covers use editorial AI illustrations or original YouTube thumbnails. No endorsement by speakers or publishers is implied.</p>
+ <h2>Your privacy</h2><p>Drafts, bookmarks, pins and your selected audience stay in this browser. Anyone using the same browser profile may see them. Microphone audio stays in memory and is discarded when you leave practice. Storyfolk has no analytics or accounts. GitHub Pages serves the site and Google Fonts supplies typography. Wikimedia receives requests when a Commons talk plays. YouTube receives requests for thumbnails and embedded players. See the <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://www.youtube.com/t/terms">YouTube terms</a>.</p>
  <button class="pill black" id="wipe">Clear Storyfolk data</button>
  <p><a href="https://github.com/Nandhakishore7-A/Storyfolk/issues">Report a playback or rights issue ↗</a></p></div>`;
  $('#wipe').onclick=()=>{
@@ -309,12 +428,13 @@ root.addEventListener('click',e=>{
 });
 function route(){
  leave();leave=()=>{};
- const [page='explore',id]=location.hash.slice(1).split('/');
+ const [page='explore',id,beat]=location.hash.slice(1).split('/');
  const t=talks.find(item=>item.id===id);
  document.querySelectorAll('header a').forEach(a=>{
     if(a.hash==='#'+(page||'explore'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
  });
- if(page==='practice')practice(t);
+ if(page==='reels')showReels(id);
+ else if(page==='practice')practice(t,beat);
  else if(page==='talk'&&t)lesson(t);
  else if(page==='workshop')workshop();
  else if(page==='credits')credits();
@@ -322,10 +442,11 @@ function route(){
    if(savedPage!==(page==='saved'))skill='';
    library(page==='saved');
  }
- document.title=(page==='talk'&&t?t.title:({workshop:'Workshop',saved:'Saved talks',credits:'Sources & privacy',practice:'Practice room'}[page]||'Storytelling for founders'))+' · Storyfolk';
+ document.title=(page==='talk'&&t?t.title:({reels:'Reels',workshop:'Workshop',saved:'Saved talks',credits:'Sources & privacy',practice:'Practice room'}[page]||'Storytelling for founders'))+' · Storyfolk';
  window.scrollTo(0,0);root.focus({preventScroll:true});
 }
 window.addEventListener('hashchange',route);
 window.addEventListener('pagehide',()=>leave());
 window.addEventListener('pageshow',e=>{if(e.persisted)route()});
 route();
+
