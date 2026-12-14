@@ -58,7 +58,7 @@ function library(only){
       <div class="label">${icon('star')} By NexFounders</div>
       <h1>Tell a story<br>people <em>remember.</em></h1>
       <p>Watch real talks, discover what makes them work, and practice telling your own founder story.</p>
-      <form role="search">${icon('search')}<input type="search" value="${escape(query)}" aria-label="Search speakers, topics or techniques" placeholder="Search speakers, topics or techniques…" maxlength="100">
+      <form role="search">${icon('search')}<input type="search" value="${escape(query)}" aria-label="Search speakers, topics or techniques" placeholder="Search speakers or topics…" maxlength="100">
       <button class="go" aria-label="Search">${icon('arrow')}</button></form>
      </div>
      <img alt="" class="heroart" src="assets/hero.jpg" width="1536" height="1024" fetchpriority="high">
@@ -109,13 +109,14 @@ function lesson(t){
  <div class="example"><div class="label">Example founder pitch</div><blockquote>“${t.example}”</blockquote><a class="pill black" href="#practice/${t.id}">Try it with your idea ${icon('arrow')}</a></div></section></div>`;
  const holder=$('#player');
  let video,attempt=0,pending=0;
- const order=t.art===0?[urls.smaller,urls.original]:[urls.original,urls.smaller];
+ const order=t.id==='trust'?[urls.smaller,urls.original]:[urls.original,urls.smaller];
  const status=$('#error');
  function playAt(time){
    pending=time;
    if(!video){
      video=document.createElement('video');
      video.controls=true;video.playsInline=true;
+     video.setAttribute('controlslist','nodownload');
      video.setAttribute('aria-label',t.speaker+' · '+t.event);
      holder.replaceChildren(video);
      video.onloadedmetadata=()=>{status.textContent='';video.currentTime=pending;$('#pin').disabled=false};
@@ -153,7 +154,7 @@ function lesson(t){
  };
  $('#pins').onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.time)playAt(+b.dataset.time);
+    if(b.dataset.time!==undefined)playAt(+b.dataset.time);
     else{pins=pins.filter(x=>x!==+b.dataset.remove);write(key,pins);drawPins()}
  };
  leave=()=>{if(video){video.onerror=null;video.pause();video.removeAttribute('src');video.load()}};
@@ -197,7 +198,7 @@ function practice(t){
  function choose(i){
    choice=i;write('choice',i);
    root.querySelectorAll('[data-task]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.task)===i));
-   $('#brief').textContent=tasks[i][1];$('#sample').textContent='“'+(t?t.example:tasks[i][2])+'”';
+   $('#brief').textContent=tasks[i][1];$('#sample').textContent='“'+tasks[i][2]+'”';
  }
  root.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>choose(+b.dataset.task));
  choose(choice);
