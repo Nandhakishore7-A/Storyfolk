@@ -2,17 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://i.ytimg.com/vi/; media-src blob: https://upload.wikimedia.org/; frame-src https://www.youtube-nocookie.com/embed/; worker-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Storyfolk — Storytelling for founders</title>
 <meta name="description" content="Watch real talks, see how they work and rehearse your own founder pitch with Storyfolk by NexFounders.">
 <meta name="theme-color" content="#faf9f5">
 <link rel="icon" href="assets/mark.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="assets/hero.jpg">
-<link rel="stylesheet" href="style.css?v=4">
-<script type="module" src="app.mjs?v=3"></script>
+<link id="typefaces" media="print" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=5">
+<script type="module" src="app.mjs?v=5"></script>
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
@@ -27,7 +26,11 @@
  <a href="#practice" class="pill black"><span data-icon="mic"></span>Practice room</a>
 </div></header>
 <main id="content" class="wrap" tabindex="-1">
-<noscript>Enable JavaScript to search the talks and use the practice room.</noscript>
+<section class="intro">
+  <h1>Storyfolk<em>.</em></h1>
+  <p>Loading your lessons… If this takes too long, refresh the page or <a href="https://www.youtube.com/watch?v=UF8uR6Z6KLc" rel="noopener noreferrer"><u>watch the Stanford talk on YouTube</u></a>.</p>
+  <noscript>Enable JavaScript to search the talks and use the practice room.</noscript>
+</section>
 </main>
 <footer><div class="wrap"><span>Storyfolk <span class="sub">by</span> NexFounders</span><a href="#credits">Sources &amp; privacy ↗</a></div></footer>
 <div role="status" id="toast"></div>

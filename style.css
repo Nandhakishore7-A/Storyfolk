@@ -251,3 +251,10 @@ nav{justify-content:space-between;gap:4px}.underVideo{font-size:12px;gap:6px}
 .list .channel{display:none}.cardNotes .save{width:38px}
 }
 @media(max-width:370px){.teaser span,nav [data-icon]{display:none}.cardNotes .pill{padding-inline:10px}}
+
+.remember{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px}
+.remember input{flex:none;margin:0}
+.artFallback{display:grid;place-items:center;height:100%;padding:0 12%;font:400 clamp(18px,2.2vw,33px)/1.1 var(--serif);text-align:center;background:#f3dcc5}
+.queue .artFallback{font-size:14px}
+
+.art.deferred{background-image:none}

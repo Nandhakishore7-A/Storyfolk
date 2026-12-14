@@ -1,6 +1,18 @@
 import {talks,licenses,media,search,clock,estimate,speakers,reels,playerURL} from './catalog.mjs?v=3';
+import {createPreferences,parseRoute,maxPins,draftLimit} from './browser-state.mjs';
 const $=s=>document.querySelector(s);
 const root=$('main');
+// System fonts remain usable if the optional font service is slow or blocked.
+$('#typefaces').media='all';
+root.addEventListener('error',e=>{
+  const image=e.target;
+  if(image instanceof HTMLImageElement && image.closest('.original')){
+    const fallback=document.createElement('span');
+    fallback.className='artFallback';
+    fallback.textContent=image.alt;
+    image.replaceWith(fallback);
+  }
+},true);
 const icons={
   reels:'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM3 8H21M7 3L10 8M14 3L17 8M10 11L16 14.5L10 18Z',
   bookmark:'M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17L6 21Z',
@@ -28,25 +40,26 @@ function say(msg){
   clearTimeout(notice);
   notice=setTimeout(()=>$('#toast').textContent='',3000);
 }
-const memory={};
-let temporary=false;
-function read(key,fallback){
-  if(key in memory) return memory[key];
-  try{return JSON.parse(localStorage.getItem('storyfolk:'+key))??fallback}catch{return fallback}
-}
-function write(key,value){
-  memory[key]=value;
-  try{localStorage.setItem('storyfolk:'+key,JSON.stringify(value))}
-  catch{if(!temporary) say('Storage unavailable. Changes last only in this tab.');temporary=true}
-}
+const {read,write,clear}=createPreferences(talks,()=>window.localStorage,say);
+// Preserve older drafts. For new sessions, remembering a pitch is opt-in.
+let pitch=read('draft','');
+let rememberPitch=Boolean(pitch);
+let draftStored=rememberPitch;
 const saved=new Set(read('saved',[]));
 function count(){$('#count').textContent=saved.size?' '+saved.size:''}
 count();
 const saveBtn=t=>`<button class="save" data-save="${t.id}" aria-label="Save ${t.speaker} talk · ${t.title}" title="Save this full talk" aria-pressed="${saved.has(t.id)}">${icon('bookmark')}</button>`;
-const art=t=>t.art==null?`<div class="art original"><img src="https://i.ytimg.com/vi/${t.youtube}/hqdefault.jpg" loading="lazy" alt="${escape(t.speaker)}"></div>`:`<div class="art a${t.art}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
+const art=(t,defer=false)=>t.art==null?`<div class="art original"><img src="https://i.ytimg.com/vi/${t.youtube}/hqdefault.jpg" loading="lazy" alt="${escape(t.speaker)}"></div>`:`<div class="art a${t.art}${defer&&covers&&t.art<6?' deferred':''}" role="img" aria-label="Editorial illustration for ${t.speaker}"></div>`;
+// Load the large, below-the-fold illustration sheets only near the viewport.
+const covers=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries)if(isIntersecting){
+    target.classList.remove('deferred');
+    covers.unobserve(target);
+  }
+},{rootMargin:'400px'}):null;
 function card(t){
   return `<article class="card"><a href="#talk/${t.id}">
-   <div class="cover">${art(t)}<span class="play">${icon('play')}</span><span class="duration">${t.rights==='embed'?'YouTube':clock(t.duration)}</span></div>
+   <div class="cover">${art(t,true)}<span class="play">${icon('play')}</span><span class="duration">${t.rights==='embed'?'YouTube':clock(t.duration)}</span></div>
    <div class="meta">${t.speaker}<i></i><span>${t.skill}</span></div><h3>${t.title}</h3>${t.rights==='embed'?`<div class="channel">${escape(t.event)}</div>`:''}
    </a>${saveBtn(t)}</article>`;
 }
@@ -59,7 +72,7 @@ function library(only){
       <div class="label">${icon('star')} By NexFounders</div>
       <h1>Tell a story<br>people <em>remember.</em></h1>
       <p>Watch real talks, discover what makes them work, and practice telling your own founder story.</p>
-      <form role="search">${icon('search')}<input type="search" value="${escape(query)}" aria-label="Search speakers, topics or techniques" placeholder="Search speakers or topics…" maxlength="100">
+      <form role="search">${icon('search')}<input type="search" aria-label="Search speakers, topics or techniques" placeholder="Search speakers or topics…" maxlength="100">
       <button class="go" aria-label="Search">${icon('arrow')}</button></form>
       <a class="teaser" href="#reels">${icon('reels')} Watch ${reels.length} founder reels <span>· Under a minute</span> ${icon('arrow')}</a>
      </div>
@@ -75,23 +88,34 @@ function library(only){
     <aside class="banner"><div><div class="label">Your turn</div><h2>Got a minute? Try your pitch.</h2></div><a class="pill black" href="#practice">Start practicing ${icon('arrow')}</a></aside>`;
   if(!only){
     const input=$('input');
-    input.oninput=()=>{query=input.value;renderCards()};
+    input.value=query;
+    input.oninput=()=>{query=input.value.slice(0,100);renderCards()};
     $('form').onsubmit=e=>{e.preventDefault();input.blur();$('#collection').scrollIntoView({block:'start'})};
   }
+  leave=()=>covers?.disconnect();
   renderCards();
 }
 function renderCards(){
   const results=search(savedPage?'':query,skill,talks.filter(t=>!savedPage||saved.has(t.id)));
   const filtering=(!savedPage&&query.trim())||skill;
-  $('#result').innerHTML=filtering?`${results.length} talk${results.length===1?'':'s'} ${!savedPage&&query.trim()?'for “'+escape(query)+'”':''} <button data-reset>Clear filters ${icon('x')}</button>`:'';
+  const result=$('#result');
+  result.replaceChildren();
+  if(filtering){
+    const reset=document.createElement('button');
+    reset.dataset.reset='';
+    reset.innerHTML='Clear filters '+icon('x');
+    result.append(results.length+' talk'+(results.length===1?'':'s')+(!savedPage&&query.trim()?' for “'+query+'”':''),reset);
+  }
+  covers?.disconnect();
   $('#cards').className=list?'list':'grid';
   $('#cards').innerHTML=results.map(card).join('')||`<div class="empty"><h3>${savedPage&&!saved.size?'A place for your favourites':'No matching talks yet'}</h3><p>${savedPage&&!saved.size?'Tap the bookmark on any talk to save it here.':'We only include reviewed recordings. Try a speaker, “pitch” or “trust”.'}</p>${savedPage?'<a href="#explore" class="pill black">Explore talks</a>':'<button class="pill black" data-reset>Show all talks</button>'}</div>`;
+  root.querySelectorAll('.art.deferred').forEach(el=>covers.observe(el));
 }
 function credit(t){
  const [label,url]=licenses[t.rights];
- if(t.rights==='embed')return `<div class="credit"><a href="${media(t).source}" target="_blank" rel="noopener">${escape(t.sourceTitle)} ↗</a><div>${escape(t.author)} · <a href="${url}" target="_blank" rel="noopener">${label}</a></div></div>`;
- return `<div class="credit"><a target="_blank" rel="noopener" href="${media(t).source}">${escape(decodeURIComponent(t.file).replaceAll('_',' ').replace('.webm',''))} ↗</a>
- <div>${t.author} · <a href="${url}" target="_blank" rel="noopener">${label}</a> · Unmodified via Wikimedia Commons</div></div>`;
+ if(t.rights==='embed')return `<div class="credit"><a href="${media(t).source}" target="_blank" rel="noopener noreferrer">${escape(t.sourceTitle)} ↗</a><div>${escape(t.author)} · <a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a></div></div>`;
+ return `<div class="credit"><a target="_blank" rel="noopener noreferrer" href="${media(t).source}">${escape(decodeURIComponent(t.file).replaceAll('_',' ').replace('.webm',''))} ↗</a>
+ <div>${t.author} · <a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a> · Unmodified via Wikimedia Commons</div></div>`;
 }
 const back=()=>`<a class="back" href="#${savedPage?'saved':'explore'}">${icon('back')} ${savedPage?'Saved talks':'Explore talks'}</a>`;
 let leave=()=>{};
@@ -100,14 +124,13 @@ function embed(t,start=0,end=null,play=false){
  const frame=document.createElement('iframe');
  frame.title=t.speaker+' • '+t.event;
  frame.referrerPolicy='strict-origin-when-cross-origin';
- frame.allow='accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen; web-share';
- frame.allowFullscreen=true;
+ frame.allow="autoplay; encrypted-media; picture-in-picture; fullscreen; microphone 'none'; camera 'none'; geolocation 'none'";
  frame.src=playerURL(t,start,end,play);
  $('#player').classList.add('youtube');
  $('#player').replaceChildren(frame);
  $('#external').href=media(t).source+(start?'&t='+start+'s':'');
 }
-const external=t=>`<a class="external" id="external" href="${media(t).source}" target="_blank" rel="noopener">Watch on YouTube ↗</a>`;
+const external=t=>`<a class="external" id="external" href="${media(t).source}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>`;
 const forTalk=t=>reels.filter(r=>r.talk.id===t.id);
 const reelURL=r=>'#reels/'+r.id;
 function videoLesson(t){
@@ -198,7 +221,7 @@ function showReels(id){
  root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>{
    reelSpeaker=b.dataset.speaker;
    const first=reels.find(q=>!reelSpeaker||q.talk.speaker===reelSpeaker);
-   if(location.hash===reelURL(first))showReels(first.id);
+   if(location.hash===reelURL(first)){leave();showReels(first.id)}
    else location.hash=reelURL(first);
  });
  function keys(e){
@@ -241,7 +264,7 @@ function lesson(t){
      video.onerror=()=>{
        if(++attempt<order.length){video.src=order[attempt];start();return}
        $('#pin').disabled=true;
-       status.innerHTML=`Playback unavailable here. <a href="${urls.source}" target="_blank" rel="noopener">Watch at Wikimedia ↗</a> ${t.youtube?` · <a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${t.youtube}">YouTube ↗</a>`:''}`;
+       status.innerHTML=`Playback unavailable here. <a href="${urls.source}" target="_blank" rel="noopener noreferrer">Watch at Wikimedia ↗</a> ${t.youtube?` · <a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=${t.youtube}">YouTube ↗</a>`:''}`;
      };
      video.src=order[0];
    }
@@ -265,7 +288,10 @@ function lesson(t){
  drawPins();
  $('#pin').onclick=()=>{
     const x=Math.floor(video.currentTime);
-    if(!pins.includes(x)&&x<t.duration)pins.push(x);
+    if(!Number.isSafeInteger(x)||x<0||x>=t.duration)return;
+    if(pins.includes(x))return say('Already pinned.');
+    if(pins.length>=maxPins)return say('Remove a pin first. This talk has '+maxPins+' pins.');
+    pins.push(x);
     pins.sort((a,b)=>a-b);write(key,pins);drawPins();
     if(!saved.has(t.id))$('.save').click();
     say('Moment pinned to Saved');
@@ -283,7 +309,7 @@ const tasks=[
  ['Find a co-founder','Share the moment that made you start. Describe what you’ve tried, then ask for a specific skill.','Our robotics club lost a week to one loose wire. I built a wiring checklist. Will you help me turn it into a visual guide at Saturday’s build session?']
 ];
 function practice(t,beat){
- const picked=t?.beats?.[Number(beat)];
+ const picked=t?.beats?.[beat];
  let choice=Number(read('choice',0));
  if(!tasks[choice])choice=0;
  root.innerHTML=`${picked?`<a class="back" href="#reels/${t.id}-${beat}">${icon('back')} Back to reel</a>`:t?`<a class="back" href="#talk/${t.id}">${icon('back')} ${t.speaker}</a>`:back()}
@@ -295,9 +321,10 @@ function practice(t,beat){
  ${t?`<p class="hint"><b>From ${t.speaker}’s lesson</b><br>${picked?picked[3]:t.prompt}</p>`:''}
  <details><summary>See an example</summary><blockquote id="sample"></blockquote></details>
  <label for="draft">Your pitch</label>
- <textarea id="draft" rows="7" maxlength="3500" placeholder="Start with one person and a moment you remember…"></textarea>
+ <textarea id="draft" rows="7" autocomplete="off" spellcheck="false" maxlength="${draftLimit}" placeholder="Start with one person and a moment you remember…"></textarea>
  <div class="row"><span class="sub" id="words"></span><div class="actions"><button id="copy">${icon('copy')}Copy</button><button id="clear">Clear</button></div></div>
- <p class="sub" id="storage"></p><p class="hint" id="tip"></p>
+ <label class="remember"><input type="checkbox" id="remember">Remember this draft on this browser</label>
+ <p class="sub" id="storage" role="status"></p><p class="hint" id="tip"></p>
  </section><section>
  <div class="timer"><div class="label">One-minute rehearsal</div><output id="time">1:00</output>
  <div class="actions"><button id="record" class="pill red">${icon('mic')}Record</button><button id="timer" class="pill">${icon('clock')}Timer only</button></div>
@@ -311,7 +338,7 @@ function practice(t,beat){
  function update(){
    const v=draft.value.trim(),{words,seconds}=estimate(v);
    $('#words').textContent=words+' word'+(words===1?'':'s')+' · ~'+clock(seconds)+' at 130 wpm';
-   $('#storage').textContent=temporary?'Temporary draft in this tab.':'One shared draft across lessons, saved in this browser.';
+   $('#storage').textContent=!rememberPitch?'This draft lasts until you refresh or close the page.':!pitch?'Your next draft will be saved on this device.':draftStored?'Saved locally. Avoid saving private details on shared devices.':'The latest changes could not be saved. Copy your draft before leaving.';
    $('#tip').textContent=!v?'Write the line you want someone to repeat to a friend.':seconds>60?'Cut about '+(words-130)+' words to get closer to a minute. Try removing background details first.':v.split(/[.!?]/).some(s=>estimate(s).words>26)?'One sentence runs over 26 words. Try splitting it where you naturally pause.':!v.includes('?')?'Read the last line out loud. Can you turn it into a question someone can answer?':'Try one take without reading. Notice which details you remember.';
  }
  function choose(i){
@@ -321,16 +348,36 @@ function practice(t,beat){
  }
  root.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>choose(+b.dataset.task));
  choose(choice);
- draft.value=read('draft','');
+ draft.value=pitch;
+ const remember=$('#remember');
+ remember.checked=rememberPitch;
+ remember.onchange=()=>{
+   if(!remember.checked&&!write('draft','')){
+      remember.checked=true;
+      say('Could not remove the saved copy. Check browser storage settings.');
+      return;
+   }
+   rememberPitch=remember.checked;
+   draftStored=rememberPitch&&write('draft',pitch);
+   update();
+ };
  update();
- draft.oninput=()=>{write('draft',draft.value);update()};
+ draft.oninput=()=>{
+   pitch=draft.value.slice(0,draftLimit);
+   draftStored=rememberPitch&&write('draft',pitch);
+   if(rememberPitch&&!pitch){
+     if(!draftStored)say('The saved copy could not be cleared.');
+     else remember.checked=rememberPitch=false;
+   }
+   update();
+ };
  $('#copy').onclick=async()=>{
    if(!draft.value.trim())return say('Write your pitch first.');
    try{await navigator.clipboard.writeText(draft.value);say('Pitch copied')}
    catch{draft.select();say('Text selected. Use your device’s Copy command.')}
  };
- $('#clear').onclick=()=>{if(draft.value&&confirm('Clear your shared pitch draft?')){draft.value='';draft.oninput()}};
- const checks=[...root.querySelectorAll('input[type=checkbox]')];
+ $('#clear').onclick=()=>{if(draft.value&&confirm('Clear your pitch draft?')){draft.value='';draft.oninput()}};
+ const checks=[...root.querySelectorAll('.checks input[type=checkbox]')];
  checks.forEach(c=>c.onchange=()=>{
    const missing=checks.find(c=>!c.checked);
    $('#review').textContent=missing?'Revise one line to answer “'+missing.parentElement.textContent+'”':'All three landed. Try the same story in 30 seconds.';
@@ -342,8 +389,7 @@ function practice(t,beat){
  function release(){stream?.getTracks().forEach(track=>track.stop());stream=null}
  function stop(){
    clearInterval(interval);mode='';
-   if(recording?.state==='recording')recording.stop();
-   release();
+   try{if(recording?.state==='recording')recording.stop()}catch{recording=null}finally{release()}
    timer.disabled=rec.disabled=false;
    rec.innerHTML=icon('mic')+'Record';timer.innerHTML=icon('clock')+'Timer only';
    msg.textContent='Take finished. Ask someone what they remember.';
@@ -366,23 +412,43 @@ function practice(t,beat){
    msg.textContent='Waiting for microphone permission…';
    try{
      stream=await navigator.mediaDevices.getUserMedia({audio:true});
-     if(!live){release();return}
-     recording=new MediaRecorder(stream);
+     if(!live||document.hidden){stop();return}
+     const take=recording=new MediaRecorder(stream);
      const parts=[];
-     recording.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
-     recording.onstop=()=>{
-       if(!live||!parts.length)return;
+     let byteCount=0,tooLarge=false;
+     take.ondataavailable=e=>{
+       if(!live||recording!==take||!e.data.size||tooLarge)return;
+       byteCount+=e.data.size;
+       if(byteCount>12*1024*1024){
+         tooLarge=true;parts.length=0;
+         stop();msg.textContent='Recording reached the size limit. Try a shorter take.';
+       }else parts.push(e.data);
+     };
+     take.onstop=()=>{
+       if(recording!==take||!live){parts.length=0;return}
+       recording=null;
+       if(mode==='mic')stop();
+       if(!parts.length)return;
        discard();audioUrl=URL.createObjectURL(new Blob(parts,{type:parts[0].type}));
+       parts.length=0;
        out.innerHTML='<audio controls></audio><button>Delete recording</button>';
        out.firstChild.src=audioUrl;out.lastChild.onclick=discard;
        msg.textContent='Listen back. Your next recording will replace this one.';
      };
-     recording.onerror=()=>{stop();msg.textContent='Recording interrupted. Try the timer.'};
+     take.onerror=()=>{
+       if(!live||recording!==take)return;
+       parts.length=0;recording=null;stop();msg.textContent='Recording interrupted. Try the timer.'};
      out.querySelector('audio')?.pause();
-     recording.start();run('mic');
+     take.start(1000);run('mic');
    }catch{stop();msg.textContent='No microphone access. Use the timer or allow microphone access and try again.'}
  };
- leave=()=>{live=false;stop();discard()};
+ function onVisibility(){
+   if(document.hidden&&mode==='mic'){
+     stop();msg.textContent='Recording stopped when you left this tab.';
+   }
+ }
+ document.addEventListener('visibilitychange',onVisibility);
+ leave=()=>{live=false;document.removeEventListener('visibilitychange',onVisibility);stop();recording=null;discard()};
 }
 function workshop(){
  const steps=[
@@ -399,12 +465,13 @@ function credits(){
  <div class="reading"><h2>Recordings</h2><p>Founder talks and Reels use the publisher’s YouTube player. Reels open a short time range in the original recording. These permissions cover playback through YouTube, not downloading or republishing footage. Other lessons stream unmodified recordings from Wikimedia Commons. Follow the source links for full credits, license terms and any additional notices. Public-domain labels refer to the United States. Check local rights before reuse.</p>
  ${talks.map(credit).join('')}
  <h2>About these lessons</h2><p>Storyfolk’s listening notes are independent interpretations. Timestamps are suggested places to start exploring, not verified word-level cues. The sample pitches are fictional. Covers use editorial AI illustrations or original YouTube thumbnails. No endorsement by speakers or publishers is implied.</p>
- <h2>Your privacy</h2><p>Drafts, bookmarks, pins and your selected audience stay in this browser. Anyone using the same browser profile may see them. Microphone audio stays in memory and is discarded when you leave practice. Storyfolk has no analytics or accounts. GitHub Pages serves the site and Google Fonts supplies typography. Wikimedia receives requests when a Commons talk plays. YouTube receives requests for thumbnails and embedded players. See the <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://www.youtube.com/t/terms">YouTube terms</a>.</p>
+ <h2>Your privacy</h2><p>Storyfolk has no account or server database. Bookmarks, pins and your selected audience stay in browser storage. New drafts stay in memory unless you choose to remember them. Previously saved drafts stay on this browser until cleared. Other sites under this same GitHub Pages host and anyone using this browser profile may be able to access saved text. Keep confidential details out of saved drafts. Microphone audio stays in memory and is discarded when you leave practice. Storyfolk has no analytics. GitHub Pages serves the site and Google Fonts supplies typography. Wikimedia receives requests when a Commons talk plays. YouTube receives requests for thumbnails and embedded players. See the <a href="https://policies.google.com/privacy">Google privacy policy</a> and <a href="https://www.youtube.com/t/terms">YouTube terms</a>.</p>
  <button class="pill black" id="wipe">Clear Storyfolk data</button>
  <p><a href="https://github.com/Nandhakishore7-A/Storyfolk/issues">Report a playback or rights issue ↗</a></p></div>`;
  $('#wipe').onclick=()=>{
   if(!confirm('Clear all Storyfolk drafts, pins and saved talks in this browser?'))return;
-  try{Object.keys(localStorage).filter(k=>k.startsWith('storyfolk:')).forEach(k=>localStorage.removeItem(k))}catch{say('Browser storage unavailable.');return}
+  pitch='';rememberPitch=false;draftStored=false;saved.clear();count();
+  if(!clear()){say('Temporary data cleared. Unable to confirm removal of saved data.');return}
   location.reload();
  };
 }
@@ -428,8 +495,7 @@ root.addEventListener('click',e=>{
 });
 function route(){
  leave();leave=()=>{};
- const [page='explore',id,beat]=location.hash.slice(1).split('/');
- const t=talks.find(item=>item.id===id);
+ const {page,id,t,beat}=parseRoute(location.hash,talks,reels);
  document.querySelectorAll('header a').forEach(a=>{
     if(a.hash==='#'+(page||'explore'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')
  });
