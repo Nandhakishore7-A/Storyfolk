@@ -86,7 +86,7 @@ function library(only){
     <section id="collection" aria-label="Talk library">
     <div class="tools">
      <h2>${only?'Your picks':'Full videos <sup>'+talks.length+'</sup>'}</h2>
-     <div class="filters">${['','Hooks','Emotion','Trust','Clarity','Persuasion','Connection'].map(f=>`<button data-filter="${f}" aria-pressed="${skill===f}">${f||'All talks'}</button>`).join('')}</div>
+     <div class="filters">${['','Hooks','Emotion','Trust','Clarity','Persuasion','Connection'].map(f=>`<button data-filter="${f}" aria-pressed="${skill===f}">${f||'All videos'}</button>`).join('')}</div>
      <div class="view"><button aria-label="Grid view" aria-pressed="${!list}" data-mode="grid">${icon('grid')}</button><button aria-label="List view" aria-pressed="${list}" data-mode="list">${icon('list')}</button></div>
     </div>
     <div id="result" role="status"></div><div id="cards"></div></section>
@@ -109,11 +109,11 @@ function renderCards(){
     const reset=document.createElement('button');
     reset.dataset.reset='';
     reset.innerHTML='Clear filters '+icon('x');
-    result.append(results.length+' talk'+(results.length===1?'':'s')+(!savedPage&&query.trim()?' for “'+query+'”':''),reset);
+    result.append(results.length+' video'+(results.length===1?'':'s')+(!savedPage&&query.trim()?' for “'+query+'”':''),reset);
   }
   covers?.disconnect();
   $('#cards').className=list?'list':'grid';
-  $('#cards').innerHTML=results.map(card).join('')||`<div class="empty"><h3>${savedPage&&!saved.size?'A place for your favourites':'No matching talks yet'}</h3><p>${savedPage&&!saved.size?'Tap the bookmark on any talk to save it here.':'We only include reviewed recordings. Try a speaker, “pitch” or “trust”.'}</p>${savedPage?'<a href="#explore" class="pill black">Explore talks</a>':'<button class="pill black" data-reset>Show all talks</button>'}</div>`;
+  $('#cards').innerHTML=results.map(card).join('')||`<div class="empty"><h3>${savedPage&&!saved.size?'A place for your favourites':'No matching videos yet'}</h3><p>${savedPage&&!saved.size?'Tap the bookmark on any talk to save it here.':'We only include reviewed recordings. Try a speaker, “pitch” or “trust”.'}</p>${savedPage?'<a href="#explore" class="pill black">Explore talks</a>':'<button class="pill black" data-reset>Show all talks</button>'}</div>`;
   root.querySelectorAll('.art.deferred').forEach(el=>covers.observe(el));
 }
 function credit(t){
@@ -230,7 +230,10 @@ function showReels(id){
   <aside class="reel-index">
     <h1>Reels<em>.</em></h1><p class="sub">${queue.length} clips · Under 60 seconds</p>
     <div class="speakers" role="group" aria-label="Filter by speaker">${['',...speakers].map(filter).join('')}</div>
-    <label class="auto"><input type="checkbox" id="autoplay" ${autoReels?'checked':''}>Play on scroll</label>
+    <select id="pickSpeaker" aria-label="Choose speaker">
+     ${['',...speakers].map(name=>`<option value="${name}" ${name===reelSpeaker?'selected':''}>${name||'All speakers'}</option>`).join('')}
+    </select>
+    <label class="auto"><input type="checkbox" id="autoplay" ${autoReels?'checked':''}><span>Play on scroll</span></label>
     <a class="allvideos" href="#explore">${icon('film')}Full videos ${icon('arrow')}</a>
   </aside>
   <section class="feed" aria-label="Founder reels">${queue.map(slide).join('')}</section>
@@ -276,7 +279,7 @@ function showReels(id){
    });
  }
  function keys(e){
-   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.tagName==='SELECT')return;
    const direction={ArrowDown:1,ArrowRight:1,PageDown:1,ArrowUp:-1,ArrowLeft:-1,PageUp:-1}[e.key];
    if(direction){e.preventDefault();jump(current+direction)}
  }
@@ -289,13 +292,13 @@ function showReels(id){
    autoReels=e.target.checked;
    if(autoReels){activate(current,true,true);say('Play on scroll is on. If paused, tap the player.')}
  };
- root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>{
-   const x=indexPanel.querySelector('.speakers').scrollLeft;
-   reelSpeaker=b.dataset.speaker;
+ function chooseSpeaker(name){
+   reelSpeaker=speakers.includes(name)?name:'';
    const first=reels.find(r=>!reelSpeaker||r.talk.speaker===reelSpeaker);
    leave();showReels(first.id);
-   $('.speakers').scrollLeft=x;
- });
+ }
+ root.querySelectorAll('[data-speaker]').forEach(b=>b.onclick=()=>chooseSpeaker(b.dataset.speaker));
+ $('#pickSpeaker').onchange=e=>chooseSpeaker(e.target.value);
  leave=()=>{
    active=false;
    cancelAnimationFrame(scheduled);
